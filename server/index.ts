@@ -8,7 +8,7 @@ import { searchCrossref } from "./providers/crossref.ts";
 import { readGovuk, searchGovuk } from "./providers/govuk.ts";
 import { readInternetArchive, searchInternetArchive, searchInternetArchiveTitle } from "./providers/internetArchive.ts";
 import { OLLAMA_PREFIX, proxyToOllama } from "./ollamaProxy.ts";
-import { handleOllamaCallWithOpenAI, llmProvider, llmSettings } from "./openaiAdapter.ts";
+import { handleOllamaCallWithOpenAI, llmProvider, llmSettings, normalizeOpenAIBaseUrl } from "./openaiAdapter.ts";
 import { readPage } from "./pageReader.ts";
 import { searchLinkedIn } from "./providers/linkedin.ts";
 import { searchNews } from "./providers/news.ts";
@@ -329,7 +329,7 @@ server.listen(PORT, HOST, () => {
   console.log(`Research server listening on http://${HOST}:${PORT}`);
   const settings = llmSettings();
   if (settings.provider === "openai") {
-    console.log(`Language models: the OpenAI API (${process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"}), ${settings.chatModel} and ${settings.embeddingModel}`);
+    console.log(`Language models: the OpenAI API at ${normalizeOpenAIBaseUrl(process.env.OPENAI_BASE_URL || "https://api.openai.com/v1")}, ${settings.chatModel} and ${settings.embeddingModel}`);
     if ((process.env.OPENAI_API_KEY ?? "").trim() === "") {
       console.warn("LLM_PROVIDER is openai, but OPENAI_API_KEY isn't set, so model calls will fail unless the service needs no key.");
     }

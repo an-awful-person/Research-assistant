@@ -245,7 +245,7 @@ Other settings in `.env`, all optional:
 
 | Setting | What it does | When empty |
 |---|---|---|
-| `OPENAI_BASE_URL` | Another service with the same API, such as a company gateway, LiteLLM or vLLM | `https://api.openai.com/v1` |
+| `OPENAI_BASE_URL` | Another service with the same API, such as a company gateway, LiteLLM or vLLM. The root of its API, usually ending in `/v1`, without `/chat/completions` | `https://api.openai.com/v1` |
 | `OPENAI_MODEL` | The model the assistant starts with | `gpt-4.1` |
 | `OPENAI_MODELS` | The models offered in Settings, separated by commas | The chat models the API lists |
 | `OPENAI_EMBEDDING_MODEL` | Finds the relevant parts of long papers and documents | `text-embedding-3-small` |
@@ -367,6 +367,8 @@ Each answer numbers its sources from [1], so a saved document numbers them again
 **"Ollama can't be reached".** Start Ollama: open the Ollama app, or run `ollama serve`. On Linux it usually runs as a service: `systemctl status ollama`.
 
 **"The OpenAI API refused the key".** Check `OPENAI_API_KEY` in `.env`, then start it again. For Docker: `npm run up`.
+
+**"answered 404" or "answered 405" with the OpenAI API.** The browser always sends its model calls to the research server, at `/ollama/api/chat`, which passes them on to `OPENAI_BASE_URL`. This error means that address isn't the root of the API: it should usually end in `/v1`, like `https://api.openai.com/v1`. The message and the server's log show the full address that was called. Azure OpenAI uses other addresses and isn't supported. After changing `.env`, start it again; for Docker, run `npm run up`.
 
 **A model "isn't offered by the OpenAI API".** Pick another one in Settings, or add it to `OPENAI_MODELS` in `.env`.
 

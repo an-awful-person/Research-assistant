@@ -31,8 +31,36 @@ export function llmProvider(): LlmProvider {
   return env("LLM_PROVIDER").toLowerCase() === "openai" ? "openai" : "ollama";
 }
 
+/**
+ * The root of an OpenAI API, from what someone may have copied: without trailing slashes, and without the path of one
+ * of its calls, such as /chat/completions. scripts/start.mjs has a copy of this.
+ */
+export function normalizeOpenAIBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "").replace(/\/(chat\/completions|completions|embeddings|models)$/, "").replace(/\/+$/, "");
+}
+
+let reportedBaseUrl = "";
+
 function baseUrl(): string {
-  return (env("OPENAI_BASE_URL") || DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const configured = env("OPENAI_BASE_URL") || DEFAULT_BASE_URL;
+  const normalized = normalizeOpenAIBaseUrl(configured);
+  if (normalized !== configured.replace(/\/+$/, "") && reportedBaseUrl !== configured) {
+    reportedBaseUrl = configured;
+    console.log(`OPENAI_BASE_URL is ${configured}, so ${normalized} is used as the root of the API.`);
+  }
+  return normalized;
+}
+
+const BASE_URL_HINT = "Check OPENAI_BASE_URL: it should be the root of the API, usually ending in /v1, such as https://api.openai.com/v1.";
+
+/** Each failure is logged once, so that a wrong setting can be seen on the server without filling its log. */
+const loggedFailures = new Set<string>();
+
+function logFailure(description: string): void {
+  if (!loggedFailures.has(description)) {
+    loggedFailures.add(description);
+    console.warn(`A call to the OpenAI API failed: ${description}`);
+  }
 }
 
 function chatModel(): string {
@@ -55,10 +83,14 @@ export function llmSettings(): LlmSettings {
 const withoutTemperature = new Set<string>();
 
 class UpstreamError extends Error {
+  /** The status for the browser. */
   status: number;
-  constructor(status: number, message: string) {
+  /** The status the OpenAI API answered with, if it answered. */
+  upstreamStatus: number | undefined;
+  constructor(status: number, message: string, upstreamStatus?: number) {
     super(message);
     this.status = status;
+    this.upstreamStatus = upstreamStatus;
   }
 }
 
@@ -68,9 +100,10 @@ function reply(response: ServerResponse, body: unknown): void {
 }
 
 async function callOpenAI(method: "GET" | "POST", path: string, signal: AbortSignal, body?: unknown): Promise<any> {
+  const url = `${baseUrl()}${path}`;
   let answer: Response;
   try {
-    answer = await fetch(`${baseUrl()}${path}`, {
+    answer = await fetch(url, {
       method: method,
       headers: {
         "Content-Type": "application/json",
@@ -83,7 +116,8 @@ async function callOpenAI(method: "GET" | "POST", path: string, signal: AbortSig
     if (signal.aborted) {
       throw error;
     }
-    throw new UpstreamError(502, `The OpenAI API at ${baseUrl()} can't be reached from the computer running the research assistant`);
+    logFailure(`${method} ${url} can't be reached`);
+    throw new UpstreamError(502, `The OpenAI API at ${baseUrl()} can't be reached from the computer running the research assistant. ${BASE_URL_HINT}`);
   }
 
   const text = await answer.text();
@@ -94,14 +128,19 @@ async function callOpenAI(method: "GET" | "POST", path: string, signal: AbortSig
     parsed = undefined;
   }
   if (!answer.ok) {
-    if (answer.status === 401) {
-      throw new UpstreamError(401, "The OpenAI API refused the key: OPENAI_API_KEY is missing or wrong");
+    const status = `${answer.status} ${answer.statusText}`.trim();
+    logFailure(`${method} ${url} answered ${status}`);
+    if (answer.status === 401 || answer.status === 403) {
+      throw new UpstreamError(answer.status, `The OpenAI API refused the key (${status}): OPENAI_API_KEY is missing or wrong`, answer.status);
     }
-    const message = parsed?.error?.message ?? (text.slice(0, 300) || answer.statusText);
-    throw new UpstreamError(answer.status, `The OpenAI API answered ${answer.status}: ${message}`);
+    const message = parsed?.error?.message ?? (text.replace(/\s+/g, " ").trim().slice(0, 300) || answer.statusText);
+    const hint = answer.status === 404 || answer.status === 405 ? ` ${BASE_URL_HINT}` : "";
+    // Not the status itself, because that would look like the research server's own route failed.
+    throw new UpstreamError(502, `${method} ${url} answered ${status}: ${message}.${hint}`, answer.status);
   }
   if (parsed === undefined) {
-    throw new UpstreamError(502, "The OpenAI API gave an answer that isn't JSON");
+    logFailure(`${method} ${url} gave an answer that isn't JSON`);
+    throw new UpstreamError(502, `${method} ${url} gave an answer that isn't JSON. ${BASE_URL_HINT}`, answer.status);
   }
   return parsed;
 }
@@ -137,7 +176,7 @@ async function chat(body: any, signal: AbortSignal): Promise<unknown> {
     completion = await request(sendTemperature);
   } catch (error) {
     // Reasoning models only accept their default temperature.
-    if (sendTemperature && error instanceof UpstreamError && error.status === 400 && /temperature/i.test(error.message)) {
+    if (sendTemperature && error instanceof UpstreamError && error.upstreamStatus === 400 && /temperature/i.test(error.message)) {
       withoutTemperature.add(model);
       completion = await request(false);
     } else {
@@ -181,7 +220,7 @@ async function listModels(signal: AbortSignal): Promise<unknown> {
       names = chatIds.length > 0 ? chatIds : ids.filter((id) => id !== "" && !NOT_CHAT.test(id));
     } catch (error) {
       // Some services don't list their models. The configured one still works.
-      if (error instanceof UpstreamError && error.status === 401) {
+      if (error instanceof UpstreamError && (error.status === 401 || error.status === 403)) {
         throw error;
       }
       names = [];

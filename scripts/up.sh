@@ -57,10 +57,24 @@ PORT="$(setting PORT 3001)"
 
 if [ "$PROVIDER" = "openai" ]; then
   BASE_URL="$(setting OPENAI_BASE_URL https://api.openai.com/v1)"
+  # Without the path of one of its calls, if that was copied along, as the server does.
+  BASE_URL="$(echo "$BASE_URL" | sed -E -e 's#/+$##' -e 's#/(chat/completions|completions|embeddings|models)$##' -e 's#/+$##')"
   if [ -z "$(setting OPENAI_API_KEY)" ] && [ "$BASE_URL" = "https://api.openai.com/v1" ]; then
     fail "LLM_PROVIDER is openai, but OPENAI_API_KEY is empty. Put your key in .env, or start with --ollama."
   fi
   say "Language models: the OpenAI API at $BASE_URL ($(setting OPENAI_MODEL gpt-4.1))"
+  # A tiny chat call, so that a wrong address is found now instead of at the first question.
+  KEY="$(setting OPENAI_API_KEY)"
+  STATUS="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$BASE_URL/chat/completions" \
+    -H "Content-Type: application/json" ${KEY:+-H "Authorization: Bearer $KEY"} \
+    -d "{\"model\":\"$(setting OPENAI_MODEL gpt-4.1)\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}],\"max_tokens\":1}" || true)"
+  case "$STATUS" in
+    2*) ;;
+    000) say "Warning: $BASE_URL/chat/completions can't be reached. Check OPENAI_BASE_URL in .env." ;;
+    401|403) say "Warning: the OpenAI API refused the key ($STATUS). Check OPENAI_API_KEY in .env." ;;
+    404|405) say "Warning: POST $BASE_URL/chat/completions answered $STATUS, so this isn't the address of the API. OPENAI_BASE_URL should be the root of the API, usually ending in /v1." ;;
+    *) say "Warning: a test chat call answered $STATUS. Questions may fail; the application shows why." ;;
+  esac
 else
   OLLAMA_URL="$(setting OLLAMA_URL http://127.0.0.1:11434)"
   if ! curl -fsS --max-time 3 "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then

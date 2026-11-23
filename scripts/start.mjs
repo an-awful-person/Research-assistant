@@ -28,7 +28,11 @@ const LLM_PROVIDER = hasFlag("openai")
   : hasFlag("ollama")
     ? "ollama"
     : (process.env.LLM_PROVIDER ?? "").trim().toLowerCase() === "openai" ? "openai" : "ollama";
-const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").trim().replace(/\/+$/, "");
+// The same as normalizeOpenAIBaseUrl in server/openaiAdapter.ts: without the path of one of its calls, if copied along.
+const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").trim().replace(/\/+$/, "")
+  .replace(/\/(chat\/completions|completions|embeddings|models)$/, "").replace(/\/+$/, "");
+const OPENAI_MODEL = (process.env.OPENAI_MODEL ?? "").trim() || "gpt-4.1";
+const OPENAI_BASE_URL_HINT = "Check OPENAI_BASE_URL in .env: it should be the root of the API, usually ending in /v1, such as https://api.openai.com/v1.";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const VITE_PORT = 5173;
@@ -288,7 +292,7 @@ async function checkOpenAI() {
       signal: AbortSignal.timeout(10000),
     });
   } catch {
-    await fail(`The OpenAI API at ${OPENAI_BASE_URL} can't be reached. Check OPENAI_BASE_URL and the internet connection.`);
+    await fail(`The OpenAI API at ${OPENAI_BASE_URL} can't be reached. Check the internet connection. ${OPENAI_BASE_URL_HINT}`);
     return;
   }
   if (response.status === 401 || response.status === 403) {
@@ -298,6 +302,32 @@ async function checkOpenAI() {
   // Some services with the same API don't list their models, which is fine.
   if (!response.ok) {
     say(`The OpenAI API answered ${response.status} when listing models. Continuing anyway`);
+  }
+
+  // A tiny chat call, because a wrong address often still answers the model list, or answers it with a web page.
+  const chatUrl = `${OPENAI_BASE_URL}/chat/completions`;
+  try {
+    response = await fetch(chatUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(key === "" ? {} : { Authorization: `Bearer ${key}` }) },
+      body: JSON.stringify({ model: OPENAI_MODEL, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    await fail(`POST ${chatUrl} can't be reached. ${OPENAI_BASE_URL_HINT}`);
+    return;
+  }
+  if (response.status === 404 || response.status === 405) {
+    await fail(`POST ${chatUrl} answered ${response.status} ${response.statusText}, so this isn't the address of the API. ${OPENAI_BASE_URL_HINT}`);
+    return;
+  }
+  if (response.status === 401 || response.status === 403) {
+    await fail(`The OpenAI API refused the key (${response.status}). Check OPENAI_API_KEY in .env.`);
+    return;
+  }
+  // Other answers, such as a model or parameter it doesn't accept, show up in the application, with more detail.
+  if (!response.ok) {
+    say(`A test chat call with ${OPENAI_MODEL} answered ${response.status}. Continuing anyway`);
   }
 }
 
