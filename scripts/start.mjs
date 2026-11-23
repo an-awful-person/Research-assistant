@@ -21,9 +21,11 @@ const IS_WINDOWS = process.platform === "win32";
 const DEV = process.argv.includes("--dev");
 const OPEN_BROWSER = !process.argv.includes("--no-open");
 const USE_SEARXNG = !process.argv.includes("--no-searxng");
-const LLM_PROVIDER = process.argv.includes("--openai")
+// "npm start --openai", without "--", gives the flag to npm instead, which passes it on as npm_config_openai.
+const hasFlag = (name) => process.argv.includes(`--${name}`) || process.env[`npm_config_${name}`] === "true";
+const LLM_PROVIDER = hasFlag("openai")
   ? "openai"
-  : process.argv.includes("--ollama")
+  : hasFlag("ollama")
     ? "ollama"
     : (process.env.LLM_PROVIDER ?? "").trim().toLowerCase() === "openai" ? "openai" : "ollama";
 const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").trim().replace(/\/+$/, "");
