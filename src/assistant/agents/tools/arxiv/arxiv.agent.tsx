@@ -31,6 +31,7 @@ import type { AssistantService } from "../../../services/assistant.service";
 import type { SharedKeys } from "../../../services/sharedKeys.service";
 import type { TemperatureService } from "../../../services/temperature.service";
 import type { ModelService } from "../../../services/model.service";
+import { LLMApiService } from "../../../services/llmApi.service";
 import {
   ArxivPaperAnswerAgent,
   type ArxivPaperAnswerResponseMessage,
@@ -514,7 +515,7 @@ export class ArxivAgent extends AbstractMediatorAccessibleAgent {
     } catch (error) {
       console.error("arxiv full text could not be searched", error);
       this._assistantService.popupService.throwPopup(
-        `Answering from the abstract only, because the full paper could not be searched. Is the embedding model installed? Run: ${EMBEDDING_INSTALL_COMMAND}`,
+        `Answering from the abstract only, because the full paper could not be searched. Is the embedding model available? ${LLMApiService.embeddingSetupHint}`,
         POPUP_TYPE.ERROR,
         10000,
       );
@@ -640,7 +641,7 @@ function ArxivAgentSettings(props: { agent: ArxivAgent }): ReactNode {
       </Typography>
       <Divider sx={{ margin: "0.5em" }} />
       <Alert severity="info" sx={{ textAlign: "left" }}>
-        This agent works without an account. To read full papers it needs an embedding model; without one it answers from abstracts only. Install it with: <code>{EMBEDDING_INSTALL_COMMAND}</code>
+        This agent works without an account. To read full papers it needs an embedding model; without one it answers from abstracts only. {LLMApiService.isOpenAI ? <>With the OpenAI API it uses <code>{LLMApiService.backend.value.embeddingModel}</code>.</> : <>Install it with: <code>{EMBEDDING_INSTALL_COMMAND}</code></>}
       </Alert>
       <Typography variant="caption" sx={{ textAlign: "left", marginTop: "1em" }}>
         Paper searches go through OpenAlex, which has a daily limit. An optional <Link color="inherit" href="https://openalex.org/settings/api" target="_blank" rel="noopener noreferrer">free OpenAlex API key</Link> raises this. It is stored only in this browser and sent only to OpenAlex.

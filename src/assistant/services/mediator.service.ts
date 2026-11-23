@@ -398,7 +398,7 @@ export class MediatorService implements Service {
     console.error("mediator failed", error);
     const message = error instanceof SyntaxError
       ? "Sorry, the model's answer was cut off or could not be read. Please try again."
-      : `Sorry, something went wrong while working on this. Please check that Ollama and any needed servers are running, and try again. (${error})`;
+      : `Sorry, something went wrong while working on this. Please check that ${LLMApiService.serviceName} and any needed servers can be reached, and try again. (${error})`;
     this.showFailure(message);
   }
 

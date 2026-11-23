@@ -16,6 +16,7 @@ import {
   type ReportResponse,
 } from "./exportDocument";
 import { downloadMarkdown } from "./exportFile";
+import { LLMApiService } from "./llmApi.service";
 import { MediatorService } from "./mediator.service";
 
 export type ExportKind = "conversation" | "report";
@@ -139,7 +140,7 @@ export class ExportService implements Service {
         } catch (error) {
           console.error(error);
           this._assistantService.popupService.throwPopup(
-            `The report could not be written by ${model}. Check that Ollama is running, then try again.`,
+            `The report could not be written by ${model}. Check that ${LLMApiService.serviceName} can be reached, then try again.`,
             POPUP_TYPE.ERROR,
             6000,
           );

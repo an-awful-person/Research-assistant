@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Starts everything the application needs, and stops what it started on exit.
 // Usage: npm start (add -- --no-open to not open a browser), or: npm run start:dev
+// The language models run in Ollama, unless LLM_PROVIDER=openai is set in .env, or -- --openai is added.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -9,10 +10,23 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Settings from .env, such as LLM_PROVIDER and OPENAI_API_KEY. Variables that are already set take precedence.
+try {
+  process.loadEnvFile(join(ROOT, ".env"));
+} catch {
+  // There is no .env, which is fine.
+}
 const IS_WINDOWS = process.platform === "win32";
 const DEV = process.argv.includes("--dev");
 const OPEN_BROWSER = !process.argv.includes("--no-open");
 const USE_SEARXNG = !process.argv.includes("--no-searxng");
+const LLM_PROVIDER = process.argv.includes("--openai")
+  ? "openai"
+  : process.argv.includes("--ollama")
+    ? "ollama"
+    : (process.env.LLM_PROVIDER ?? "").trim().toLowerCase() === "openai" ? "openai" : "ollama";
+const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").trim().replace(/\/+$/, "");
 
 const PORT = Number(process.env.PORT ?? 3001);
 const VITE_PORT = 5173;
@@ -255,6 +269,36 @@ async function ensureModels() {
   }
 }
 
+/** Checks the OpenAI settings before anything is started, so that a missing key is found right away. */
+async function checkOpenAI() {
+  const key = (process.env.OPENAI_API_KEY ?? "").trim();
+  const isOfficial = OPENAI_BASE_URL === "https://api.openai.com/v1";
+  if (key === "" && isOfficial) {
+    await fail("LLM_PROVIDER is openai, but OPENAI_API_KEY is empty. Put your key in .env (see .env.example), or start with -- --ollama.");
+    return;
+  }
+
+  say(`Using the OpenAI API at ${OPENAI_BASE_URL} instead of Ollama`);
+  let response;
+  try {
+    response = await fetch(`${OPENAI_BASE_URL}/models`, {
+      headers: key === "" ? {} : { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    await fail(`The OpenAI API at ${OPENAI_BASE_URL} can't be reached. Check OPENAI_BASE_URL and the internet connection.`);
+    return;
+  }
+  if (response.status === 401 || response.status === 403) {
+    await fail(`The OpenAI API refused the key (${response.status}). Check OPENAI_API_KEY in .env.`);
+    return;
+  }
+  // Some services with the same API don't list their models, which is fine.
+  if (!response.ok) {
+    say(`The OpenAI API answered ${response.status} when listing models. Continuing anyway`);
+  }
+}
+
 function dockerIsAvailable() {
   return spawnSync("docker", ["info"], { stdio: "ignore", timeout: 10000, shell: IS_WINDOWS }).status === 0;
 }
@@ -318,7 +362,7 @@ async function checkPort() {
   if (body?.app === "research-assistant") {
     if (body?.docker === true) {
       say(`The application is already running in Docker at ${SERVER_URL}, so nothing new was started.`);
-      say('To restart it: "docker compose restart". After changing the code: "docker compose up -d --build". To stop it: "docker compose down".');
+      say('To restart it, also after changing the code: "npm run restart". To stop it: "npm run down".');
       say("To use npm start instead, stop the Docker version first.");
     } else {
       say(`The application is already running at ${SERVER_URL}`);
@@ -347,8 +391,12 @@ function openBrowser(url) {
 async function main() {
   checkNode();
   await installDependencies();
-  await ensureOllama();
-  await ensureModels();
+  if (LLM_PROVIDER === "openai") {
+    await checkOpenAI();
+  } else {
+    await ensureOllama();
+    await ensureModels();
+  }
   await checkPort();
   if (!DEV) {
     await buildIfNeeded();
@@ -365,7 +413,12 @@ async function main() {
   // The channel lets the server notice when this script is gone, even if it was killed without warning.
   startChild("the research server", process.execPath, ["server/index.ts"], {
     stdio: ["ignore", "inherit", "inherit", "ipc"],
-    env: { PORT: String(PORT), OLLAMA_URL: OLLAMA_URL, ...(runSearxng ? { SEARXNG_URL: SEARXNG_URL } : {}) },
+    env: {
+      PORT: String(PORT),
+      OLLAMA_URL: OLLAMA_URL,
+      LLM_PROVIDER: LLM_PROVIDER,
+      ...(runSearxng ? { SEARXNG_URL: SEARXNG_URL } : {}),
+    },
   });
   if (!(await waitFor(`${SERVER_URL}/health`))) {
     await fail("The research server did not start in time.");

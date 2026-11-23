@@ -433,7 +433,7 @@ function DoctrineAgentSettings(props: { agent: DoctrineAgent }): ReactNode {
       </Typography>
       <Divider sx={{ margin: "0.5em" }} />
       <Alert severity="info" sx={{ textAlign: "left" }}>
-        This agent needs the research server, which you start with <code>npm run server</code>, and the embedding model <code>{LLMApiService.DEFAULT_EMBEDDING_MODEL}</code>. It reads GOV.UK (UK and NATO), Internet Archive and Dutch official publications. Internet Archive copies are public uploads, so check them against the official version. Documents marked as restricted are skipped, but this automatic check can miss a marking.
+        This agent needs the research server, which you start with <code>npm run server</code>, and the embedding model <code>{LLMApiService.backend.value.embeddingModel}</code>. It reads GOV.UK (UK and NATO), Internet Archive and Dutch official publications. Internet Archive copies are public uploads, so check them against the official version. Documents marked as restricted are skipped, but this automatic check can miss a marking.
       </Alert>
       <Divider sx={{ margin: "0.5em" }} />
       <Tooltip title="Enable the agent to be used as a tool." placement="left">

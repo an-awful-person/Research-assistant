@@ -4,7 +4,7 @@ import { ReactiveMap } from "../../services/reactiveMap.service";
 import type { StorageService } from "../../services/storage.service";
 import { LLMApiService } from "./llmApi.service";
 
-/** A chat model that is installed in Ollama. */
+/** A chat model that is installed in Ollama, or offered by the OpenAI API. */
 export type InstalledModel = {
   name: string;
   /** In bytes. */
@@ -38,7 +38,15 @@ export class ModelService implements Service {
   }
 
   init() {
-    this.refresh();
+    // The choices are kept for each service, because Ollama models don't exist in the OpenAI API, and back.
+    void LLMApiService.loadBackend().then(() => {
+      if (LLMApiService.isOpenAI) {
+        this._general.set(LLMApiService.backend.value.chatModel);
+        [...this._agents.value.keys()].forEach((agentId) => this._agents.delete(agentId));
+        this.load();
+      }
+      this.refresh();
+    });
   }
 
   exit() {}
@@ -85,7 +93,7 @@ export class ModelService implements Service {
 
   setGeneral(name: string): void {
     this._general.set(name);
-    this._storageService.setLocally(ModelService.GENERAL_STORAGE_KEY, name);
+    this._storageService.setLocally(this.storageKey(ModelService.GENERAL_STORAGE_KEY), name);
   }
 
   setForAgent(agentId: string, name: string): void {
@@ -104,7 +112,7 @@ export class ModelService implements Service {
   }
 
   /**
-   * Asks Ollama which models are installed.
+   * Asks Ollama which models are installed, or the OpenAI API which models it offers.
    */
   async refresh(): Promise<void> {
     this._status.set("loading");
@@ -127,17 +135,21 @@ export class ModelService implements Service {
     return /embed/i.test(name) || /bert/i.test(family);
   }
 
+  private storageKey(key: string): string {
+    return LLMApiService.isOpenAI ? `${key}:openai` : key;
+  }
+
   private saveAgents(): void {
-    this._storageService.setLocally(ModelService.AGENTS_STORAGE_KEY, Object.fromEntries(this._agents.value));
+    this._storageService.setLocally(this.storageKey(ModelService.AGENTS_STORAGE_KEY), Object.fromEntries(this._agents.value));
   }
 
   private load(): void {
-    const general = this._storageService.getLocally<unknown>(ModelService.GENERAL_STORAGE_KEY);
+    const general = this._storageService.getLocally<unknown>(this.storageKey(ModelService.GENERAL_STORAGE_KEY));
     if (this.isValid(general)) {
       this._general.set(general);
     }
 
-    const agents = this._storageService.getLocally<unknown>(ModelService.AGENTS_STORAGE_KEY);
+    const agents = this._storageService.getLocally<unknown>(this.storageKey(ModelService.AGENTS_STORAGE_KEY));
     if (typeof agents === "object" && agents !== null) {
       Object.entries(agents).forEach(([agentId, name]) => {
         if (this.isValid(name)) {

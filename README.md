@@ -2,7 +2,7 @@
 
 A research assistant that runs on your own computer. You ask a question, and it searches Wikipedia, scientific papers, military doctrine, defence and general news, Reddit, LinkedIn, the web and your own documents to answer it. Every statement in an answer is numbered with the source it comes from, so you can check it.
 
-The language models run locally through [Ollama](https://ollama.com): your questions don't go to a cloud AI service, and you don't need an account.
+The language models run locally through [Ollama](https://ollama.com): your questions don't go to a cloud AI service, and you don't need an account. If you'd rather use a stronger model, you can start it with the [OpenAI API](#use-the-openai-api-instead-of-ollama) instead.
 
 <img src="docs/screenshots/answer.png" width="800" alt="The research assistant answering which Rust version is the latest. The answer ends with the numbers [1] [2] [3], with three source labels above it, and the side menu shows the sources that were cited and the ones that were read but not used.">
 
@@ -15,6 +15,7 @@ The language models run locally through [Ollama](https://ollama.com): your quest
 - [What you need](#what-you-need)
 - [Getting started](#getting-started)
 - [Keys](#keys)
+- [Use the OpenAI API instead of Ollama](#use-the-openai-api-instead-of-ollama)
 - [Run it in Docker for your network](#run-it-in-docker-for-your-network)
 - [Your documents](#your-documents)
 - [Your data](#your-data)
@@ -96,7 +97,7 @@ On a phone, the menu slides in from the right, and the tabs have labels:
 ## What you need
 
 - **[Node.js](https://nodejs.org) 22.18 or newer.**
-- **[Ollama](https://ollama.com)**, which runs the language models. The two models take about 7 GB of disk space. A graphics card makes answers much faster but isn't required.
+- **[Ollama](https://ollama.com)**, which runs the language models. The two models take about 7 GB of disk space. A graphics card makes answers much faster but isn't required. Not needed if you use the [OpenAI API](#use-the-openai-api-instead-of-ollama) instead.
 - **[Git](https://git-scm.com/downloads)**, to download the code.
 - **[Docker](https://docs.docker.com/get-started/get-docker/)** (optional): adds the SearXNG search engine for better web search, and lets you run the assistant for others on your network.
 
@@ -193,6 +194,8 @@ Options:
 | `npm start -- --no-searxng` | Doesn't start SearXNG, so web search uses DuckDuckGo alone |
 | `PORT=3002 npm start` | Uses another port |
 | `npm run start:dev` | Reloads the page while you change the code |
+| `npm run start:openai` | Uses the OpenAI API instead of Ollama, see [Use the OpenAI API instead of Ollama](#use-the-openai-api-instead-of-ollama) |
+| `npm start -- --ollama` | Uses Ollama, even if `.env` says `LLM_PROVIDER=openai` |
 
 ### 6. Optional: add keys
 
@@ -223,18 +226,49 @@ You can enter them in two ways:
 
 `.env` is in `.gitignore`, so it isn't uploaded when you push the code. Never share it.
 
+## Use the OpenAI API instead of Ollama
+
+The assistant can use the OpenAI API, or another service with the same API, instead of Ollama. You choose this when you start it. Ollama isn't needed then.
+
+1. Copy `.env.example` to `.env` if you haven't yet, and fill in:
+
+   ```sh
+   LLM_PROVIDER=openai
+   OPENAI_API_KEY=sk-...
+   ```
+
+2. Start it as usual, with `npm start`, or with `npm run up` for Docker.
+
+To switch for a single start without changing `.env`, use `npm run start:openai` or `npm run up -- --openai`. `--ollama` switches back the same way.
+
+Other settings in `.env`, all optional:
+
+| Setting | What it does | When empty |
+|---|---|---|
+| `OPENAI_BASE_URL` | Another service with the same API, such as a company gateway, LiteLLM or vLLM | `https://api.openai.com/v1` |
+| `OPENAI_MODEL` | The model the assistant starts with | `gpt-4.1` |
+| `OPENAI_MODELS` | The models offered in Settings, separated by commas | The chat models the API lists |
+| `OPENAI_EMBEDDING_MODEL` | Finds the relevant parts of long papers and documents | `text-embedding-3-small` |
+
+Good to know:
+
+- **Your questions leave your computer.** Questions, and the sources and documents the agents read to answer them, are sent to that API. Its own terms and costs apply.
+- **The key stays on the server.** The browser and other devices on your network talk to the research server, which adds the key. They never see it, but everyone who can open the assistant uses your key.
+- **Model choices are kept apart.** The models you pick in Settings are remembered separately for Ollama and the OpenAI API, so switching back and forth keeps both.
+- **Reasoning models** such as `o3` only accept their own temperature. The assistant notices this and leaves the temperature out for them.
+
 ## Run it in Docker for your network
 
 This runs the assistant in Docker on Linux, so others on your local network can use it whenever your computer is on. Ollama keeps running on your computer itself.
 
-1. Install Docker and Ollama, as above.
+1. Install Docker, and Ollama unless you [use the OpenAI API](#use-the-openai-api-instead-of-ollama), as above.
 2. Start it, in the project folder:
 
    ```sh
-   docker compose up -d --build
+   npm run up
    ```
 
-   It starts again by itself after a restart of your computer.
+   This builds and starts the assistant and SearXNG in the background, waits until the assistant answers and shows its address. Add `-- --openai` to use the OpenAI API. It never starts or stops Ollama: start that yourself, and it warns you when Ollama doesn't answer. It starts again by itself after a restart of your computer.
 3. If your firewall is on, allow your network to reach it. For example, with ufw, for a network that uses addresses starting with 192.168.1:
 
    ```sh
@@ -246,17 +280,19 @@ Everyday commands, in the project folder:
 
 | Command | What it does |
 |---|---|
-| `docker compose restart` | Restarts it |
-| `docker compose up -d --build` | Rebuilds and restarts it after the code or `.env` changed |
-| `docker compose down` | Stops it until you start it again |
+| `npm run up` | Builds and starts it, also after the code or `.env` changed |
+| `npm run down` | Stops the assistant and SearXNG until you start them again. Ollama keeps running |
+| `npm run restart` | Stops and starts it again |
+| `npm run logs` | Shows its messages |
 | `docker compose ps` | Shows whether it's running |
-| `docker compose logs -f app` | Shows its messages |
+
+Without npm, `scripts/up.sh` and `scripts/down.sh` do the same.
 
 Both this and `npm start` use port 3001. While the Docker version runs, `npm start` only opens your browser on it and starts nothing. Stop the Docker version first to use `npm start`.
 
 Things to know:
 
-- **What others can do:** model requests from other devices go through the assistant's server to your Ollama, which only allows using models, not downloading, changing or deleting them.
+- **What others can do:** model requests from other devices go through the assistant's server to your Ollama or the OpenAI API, which only allows using models, not downloading, changing or deleting them.
 - **No login:** anyone on your network can use the assistant and your model.
 - **Not encrypted:** the connection is plain HTTP.
 - **Separate browsers:** conversations, documents, keys and settings stay in each person's own browser.
@@ -277,7 +313,7 @@ The Documents tab takes Word (`.docx`), PDF, text and Markdown files, so the mod
 
 ## Your data
 
-- **Questions** go to your own Ollama.
+- **Questions** go to your own Ollama. If you [use the OpenAI API](#use-the-openai-api-instead-of-ollama), they go to that API instead, along with the sources and documents used to answer them.
 - **Searches** go to the sources themselves, directly from your browser or through the research server.
 - **Photo searches** for a report go to Wikimedia Commons, only when you save a report with photos on.
 - **Keys** you enter in the agent settings are stored only in your browser.
@@ -330,6 +366,10 @@ Each answer numbers its sources from [1], so a saved document numbers them again
 
 **"Ollama can't be reached".** Start Ollama: open the Ollama app, or run `ollama serve`. On Linux it usually runs as a service: `systemctl status ollama`.
 
+**"The OpenAI API refused the key".** Check `OPENAI_API_KEY` in `.env`, then start it again. For Docker: `npm run up`.
+
+**A model "isn't offered by the OpenAI API".** Pick another one in Settings, or add it to `OPENAI_MODELS` in `.env`.
+
 **Answers are slow.** The models run on your own computer, so speed depends on it. A graphics card helps a lot. The first question after a start is slower, while the model loads.
 
 **Web search finds little.** DuckDuckGo sometimes blocks automated searches, and the assistant then waits 15 minutes before trying it again. With Docker installed, SearXNG keeps working meanwhile.
@@ -338,7 +378,7 @@ Each answer numbers its sources from [1], so a saved document numbers them again
 
 **"Permission denied" from Docker.** Run `sudo usermod -aG docker $USER` and log out and in again.
 
-**The Docker version shows an old version.** Rebuild it: `docker compose up -d --build`.
+**The Docker version shows an old version.** Rebuild it: `npm run up`.
 
 **The Wikipedia agent can't be turned on.** It needs a key, see [Keys](#keys).
 
@@ -349,4 +389,4 @@ git pull
 npm start
 ```
 
-`npm start` installs and rebuilds what changed. For the Docker version, run `docker compose up -d --build` after `git pull`.
+`npm start` installs and rebuilds what changed. For the Docker version, run `npm run up` after `git pull`.

@@ -465,7 +465,7 @@ export class WikipediaAgent extends AbstractMediatorAccessibleAgent {
     } catch (error) {
       console.error("wikipedia page could not be searched", error);
       this._assistantService.popupService.throwPopup(
-        `Answering from the start of the page only, because the full page could not be searched. Is the embedding model installed? Run: ollama pull ${LLMApiService.DEFAULT_EMBEDDING_MODEL}`,
+        `Answering from the start of the page only, because the full page could not be searched. Is the embedding model available? ${LLMApiService.embeddingSetupHint}`,
         POPUP_TYPE.ERROR,
         10000,
       );

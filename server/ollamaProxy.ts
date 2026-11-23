@@ -20,9 +20,53 @@ function isRateLimited(client: string): boolean {
   return recent.length > REQUESTS_PER_MINUTE;
 }
 
-function refuse(response: ServerResponse, status: number, error: string): void {
+export function refuse(response: ServerResponse, status: number, error: string): void {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   response.end(JSON.stringify({ error: error }));
+}
+
+/**
+ * The checks every model call goes through, whichever service answers it.
+ * @param path The path after the prefix, like /api/chat
+ * @returns false if the request was refused, which has then been answered
+ */
+export function acceptModelRequest(path: string, request: IncomingMessage, response: ServerResponse): boolean {
+  if (!ALLOWED.has(`${request.method} ${path}`)) {
+    refuse(response, 404, "Not found");
+    return false;
+  }
+  if (isRateLimited(request.socket.remoteAddress ?? "unknown")) {
+    refuse(response, 429, "Too many requests");
+    return false;
+  }
+  if (Number(request.headers["content-length"] ?? 0) > MAX_BODY_BYTES) {
+    refuse(response, 413, "The request is too large");
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Reads the whole body of a request, up to the size limit.
+ * @returns The body, or undefined if it was too large, which has then been answered
+ */
+export function readModelRequestBody(request: IncomingMessage, response: ServerResponse): Promise<string | undefined> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let received = 0;
+    request.on("data", (chunk: Buffer) => {
+      received += chunk.length;
+      if (received > MAX_BODY_BYTES) {
+        refuse(response, 413, "The request is too large");
+        request.destroy();
+        resolve(undefined);
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    request.on("error", reject);
+  });
 }
 
 /**
@@ -30,16 +74,7 @@ function refuse(response: ServerResponse, status: number, error: string): void {
  * @param path The path after the prefix, like /api/chat
  */
 export function proxyToOllama(path: string, request: IncomingMessage, response: ServerResponse): void {
-  if (!ALLOWED.has(`${request.method} ${path}`)) {
-    refuse(response, 404, "Not found");
-    return;
-  }
-  if (isRateLimited(request.socket.remoteAddress ?? "unknown")) {
-    refuse(response, 429, "Too many requests");
-    return;
-  }
-  if (Number(request.headers["content-length"] ?? 0) > MAX_BODY_BYTES) {
-    refuse(response, 413, "The request is too large");
+  if (!acceptModelRequest(path, request, response)) {
     return;
   }
 

@@ -1,5 +1,5 @@
 import { type Service } from "../../interfaces/service.interface";
-import type { LLMApiService } from "./llmApi.service";
+import { LLMApiService } from "./llmApi.service";
 
 type RagChunk = {
   text: string;
@@ -18,6 +18,11 @@ export class RagService implements Service {
   // nomic-embed-text expects these prefixes to tell documents and questions apart.
   private static readonly DOCUMENT_PREFIX = "search_document: ";
   private static readonly QUERY_PREFIX = "search_query: ";
+
+  // Other embedding models, such as OpenAI's, don't use them.
+  private static prefix(prefix: string): string {
+    return LLMApiService.isOpenAI ? "" : prefix;
+  }
 
   private _llmApiService: LLMApiService;
 
@@ -51,7 +56,7 @@ export class RagService implements Service {
     for (let i = 0; i < texts.length; i += RagService.EMBED_BATCH_SIZE) {
       const batch = texts.slice(i, i + RagService.EMBED_BATCH_SIZE);
       const embeddings = await this._llmApiService.embed(
-        batch.map((text) => RagService.DOCUMENT_PREFIX + text),
+        batch.map((text) => RagService.prefix(RagService.DOCUMENT_PREFIX) + text),
       );
       batch.forEach((text, index) => {
         chunks.push({ text: text, embedding: embeddings[index] });
@@ -74,7 +79,7 @@ export class RagService implements Service {
     }
 
     const [queryEmbedding] = await this._llmApiService.embed([
-      RagService.QUERY_PREFIX + query,
+      RagService.prefix(RagService.QUERY_PREFIX) + query,
     ]);
 
     return chunks

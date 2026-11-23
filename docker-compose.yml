@@ -1,5 +1,6 @@
 # Runs the research assistant for everyone on the local network, and keeps it running whenever this computer is on.
-# Ollama runs on this computer itself, outside these containers.
+# Ollama runs on this computer itself, outside these containers. Or set LLM_PROVIDER=openai in .env to use the OpenAI API.
+# Start and stop it with: npm run up / npm run down
 services:
   app:
     build: .
@@ -9,6 +10,13 @@ services:
       HOST: 0.0.0.0
       PORT: ${PORT:-3001}
       OLLAMA_URL: ${OLLAMA_URL:-http://127.0.0.1:11434}
+      # The language models: ollama, or openai for the OpenAI API or a service with the same API. Read from .env.
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_MODELS: ${OPENAI_MODELS:-}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-}
       SEARXNG_URL: http://127.0.0.1:${SEARXNG_PORT:-8890}
       # Web, Reddit and LinkedIn search and some feeds are only meant for personal use. Turned on for everyone here.
       PERSONAL_USE_FEEDS: "true"

@@ -8,6 +8,7 @@ import { searchCrossref } from "./providers/crossref.ts";
 import { readGovuk, searchGovuk } from "./providers/govuk.ts";
 import { readInternetArchive, searchInternetArchive, searchInternetArchiveTitle } from "./providers/internetArchive.ts";
 import { OLLAMA_PREFIX, proxyToOllama } from "./ollamaProxy.ts";
+import { handleOllamaCallWithOpenAI, llmProvider, llmSettings } from "./openaiAdapter.ts";
 import { readPage } from "./pageReader.ts";
 import { searchLinkedIn } from "./providers/linkedin.ts";
 import { searchNews } from "./providers/news.ts";
@@ -207,7 +208,7 @@ function serveApplication(pathname: string, response: ServerResponse): void {
   createReadStream(target).pipe(response);
 }
 
-const API_PATHS = new Set(["/health", "/keys", "/wikipedia/token", "/doctrine/search", "/doctrine/text", "/news/search", "/reddit/search", "/web/search", "/linkedin/search", "/page/read"]);
+const API_PATHS = new Set(["/health", "/keys", "/wikipedia/token", "/doctrine/search", "/doctrine/text", "/news/search", "/reddit/search", "/web/search", "/linkedin/search", "/page/read", "/llm"]);
 
 const OPENALEX_PREFIX = "/openalex";
 
@@ -221,7 +222,12 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   const url = new URL(request.url ?? "/", "http://localhost");
 
   if (url.pathname.startsWith(`${OLLAMA_PREFIX}/`)) {
-    proxyToOllama(url.pathname.slice(OLLAMA_PREFIX.length), request, response);
+    const path = url.pathname.slice(OLLAMA_PREFIX.length);
+    if (llmProvider() === "openai") {
+      await handleOllamaCallWithOpenAI(path, request, response);
+    } else {
+      proxyToOllama(path, request, response);
+    }
     return;
   }
 
@@ -246,6 +252,8 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 
   if (apiPath === "/health") {
     send(request, response, 200, { status: "ok", app: "research-assistant", docker: process.env.RUNS_IN_DOCKER === "true" });
+  } else if (apiPath === "/llm") {
+    send(request, response, 200, llmSettings());
   } else if (apiPath === "/keys") {
     send(request, response, 200, sharedKeys());
   } else if (apiPath === "/wikipedia/token") {
@@ -319,6 +327,15 @@ server.on("error", (error: NodeJS.ErrnoException) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Research server listening on http://${HOST}:${PORT}`);
+  const settings = llmSettings();
+  if (settings.provider === "openai") {
+    console.log(`Language models: the OpenAI API (${process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"}), ${settings.chatModel} and ${settings.embeddingModel}`);
+    if ((process.env.OPENAI_API_KEY ?? "").trim() === "") {
+      console.warn("LLM_PROVIDER is openai, but OPENAI_API_KEY isn't set, so model calls will fail unless the service needs no key.");
+    }
+  } else {
+    console.log("Language models: Ollama");
+  }
 });
 
 function stop(): void {
