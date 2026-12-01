@@ -14,6 +14,7 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -37,8 +38,8 @@ export type ToolDefinition<Shape extends z.ZodRawShape> = {
   description: string;
   inputSchema: Shape;
   annotations?: ToolAnnotations;
-  /** The question the call is about, whose words don't count as evidence for an answer. */
-  questionOf: (args: z.infer<z.ZodObject<Shape>>) => string;
+  /** The question the call is about, whose words don't count as evidence for an answer. Tools without one omit it. */
+  questionOf?: (args: z.infer<z.ZodObject<Shape>>) => string;
   run: (args: z.infer<z.ZodObject<Shape>>, context: ToolContext) => Promise<AgentResult>;
 };
 
@@ -61,6 +62,24 @@ export function defineTool<Shape extends z.ZodRawShape>(tool: ToolDefinition<Sha
   return tool;
 }
 
+const ROOTS_TIMEOUT_MS = 3000;
+
+/**
+ * @returns The folders the client works in (like the VS Code workspace), or none if it doesn't say
+ */
+async function listClientRoots(server: McpServer): Promise<string[]> {
+  if (server.server.getClientCapabilities()?.roots === undefined) {
+    return [];
+  }
+  try {
+    const { roots } = await server.server.listRoots(undefined, { timeout: ROOTS_TIMEOUT_MS });
+    return roots.map((root) => root.uri).filter((uri) => uri.startsWith("file://")).map((uri) => fileURLToPath(uri));
+  } catch {
+    // Over stateless HTTP the server can't ask the client anything.
+    return [];
+  }
+}
+
 function createMcpServer(definition: ServerDefinition): McpServer {
   const server = new McpServer(
     { name: definition.name, version: definition.version ?? "0.1.0" },
@@ -81,8 +100,9 @@ function createMcpServer(definition: ServerDefinition): McpServer {
       async (args: any, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): Promise<CallToolResult> => {
         const context = new ToolContext({
           logger: definition.name,
-          question: tool.questionOf(args),
+          question: tool.questionOf?.(args) ?? "",
           notify: extra.sendNotification as Notify,
+          listRoots: () => listClientRoots(server),
           progressToken: extra._meta?.progressToken,
           signal: extra.signal,
         });

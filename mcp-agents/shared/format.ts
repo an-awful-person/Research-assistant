@@ -14,6 +14,8 @@ export type AgentResult = {
   markdown: string;
   /** The same content as data, for clients that read structured results. */
   data: Record<string, unknown>;
+  /** Images for models that can see, like screenshots, as base64. */
+  images?: { data: string; mimeType: string }[];
 };
 
 export function sourcesMarkdown(sources: Source[]): string {
@@ -41,7 +43,10 @@ export function toToolResult(result: AgentResult, context: ToolContext): CallToo
     parts.push(sourcesMarkdown(sources), `_${CITE_SOURCES_NOTE}_`);
   }
   return {
-    content: [{ type: "text", text: parts.filter((part) => part !== "").join("\n\n") }],
+    content: [
+      { type: "text", text: parts.filter((part) => part !== "").join("\n\n") },
+      ...(result.images ?? []).map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType })),
+    ],
     structuredContent: { ...result.data, sources: sources, warnings: context.warnings },
   };
 }

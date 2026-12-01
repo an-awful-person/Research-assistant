@@ -77,6 +77,13 @@
       "headers": {
         "Authorization": "Bearer ${input:mcp-token}"
       }
+    },
+    "dev-browser": {
+      "type": "http",
+      "url": "http://127.0.0.1:3111/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
     }
   }
 }

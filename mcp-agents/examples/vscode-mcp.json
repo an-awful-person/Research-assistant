@@ -114,6 +114,19 @@
       "args": [
         "${workspaceFolder}/mcp-agents/servers/geocoding/index.ts"
       ]
+    },
+    "dev-browser": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/dev-browser/index.ts"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "DEV_BROWSER_TOOLS": "core,devserver,network,dom",
+        "BROWSER_PATH": "",
+        "DEV_SERVERS": "{\"app\":{\"command\":\"npm run dev\",\"cwd\":\"${workspaceFolder}\",\"url\":\"http://localhost:5173\",\"readyPattern\":\"ready in\"}}"
+      }
     }
   }
 }

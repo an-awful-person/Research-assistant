@@ -18,6 +18,9 @@ Each server does what the agent does in the app. It searches its sources, uses i
 | [defence-news](servers/defence-news/README.md) | `defence_news_agent` | 3108 | press feeds need `PERSONAL_USE_FEEDS=true` |
 | [doctrine](servers/doctrine/README.md) | `doctrine_agent` | 3109 | |
 | [geocoding](servers/geocoding/README.md) | `geocode_search`, `geocode_reverse` | 3110 | |
+| [dev-browser](servers/dev-browser/README.md) | `browser_*`, `dev_server_*`, `network_*`, `dom_*`, `visual_*`, `audit_*` | 3111 | an installed Chrome, Chromium or Edge; no language model |
+
+The research servers above each call a language model themselves. **dev-browser** is different: it is a browser for debugging the web app you're developing. The model in your chat uses its tools directly. See [Debugging local apps](#debugging-local-apps).
 
 ## Requirements
 
@@ -48,6 +51,21 @@ To use the built servers instead of the sources, run `npm run build` and point `
 ### Other clients
 
 Any MCP client that can start a stdio server works the same way: command `node`, argument `/path/to/mcp-agents/servers/<name>/index.ts` (or `dist/<name>/index.mjs`), and environment variables for the settings. For clients that connect by URL, see HTTP below.
+
+## Debugging local apps
+
+[dev-browser](servers/dev-browser/README.md) lets the model in VS Code chat do what Claude Code does with a browser:
+- start your dev server and read its output
+- open the app and read it
+- look at it in screenshots, if the model can see images
+- read the console, with stack traces mapped to your source files
+- inspect requests, DOM and CSS
+- compare before and after
+- audit accessibility and performance
+
+It never downloads a browser: it uses the Chrome, Chromium or Edge already installed. It only opens localhost unless you allow more. Its entry in [examples/vscode-mcp.json](examples/vscode-mcp.json) shows how to configure your dev server and tool groups.
+
+For screenshots, the model must be able to see images. With a local model behind an OpenAI-compatible endpoint, mark the model as having vision in your VS Code model configuration; otherwise VS Code doesn't pass images to it.
 
 ## Settings
 
@@ -86,11 +104,11 @@ npm run build -- --only wikipedia,arxiv    # these, without asking
 npm run build -- --all --docker            # and a Docker image per server
 ```
 
-Each server is bundled into one file, `dist/<name>/index.mjs`, which needs nothing but Node. The exception is doctrine, which also gets its own `node_modules` with `pdfjs-dist` to read PDFs.
+Each server is bundled into one file, `dist/<name>/index.mjs`, which needs nothing but Node. Two servers also get their own `node_modules`: doctrine (`pdfjs-dist`, to read PDFs) and dev-browser (`playwright-core`, `axe-core`, and optionally `lighthouse`).
 
 ## Docker
 
-There is one image per server, `mcp-agents/<name>`, built from the [Dockerfile](Dockerfile) with `--build-arg SERVER=<name>`. [docker-compose.yml](docker-compose.yml) has a service per server, so you start only the ones you want, by profile:
+There is one image per server, `mcp-agents/<name>`, except dev-browser, which runs on your own computer, built from the [Dockerfile](Dockerfile) with `--build-arg SERVER=<name>`. [docker-compose.yml](docker-compose.yml) has a service per server, so you start only the ones you want, by profile:
 
 ```sh
 cp .env.example .env                                   # optional
@@ -107,6 +125,7 @@ npm run smoke                              # start every server and list its too
 npm run smoke -- --call                    # and make one real call each (takes a few minutes)
 npm run smoke -- --only arxiv --call --http
 npm run smoke -- --dist                    # the built servers
+npm run smoke -- --only dev-browser --call # 25 checks of dev-browser against a test app; needs a browser, not a model
 ```
 
 `npx @modelcontextprotocol/inspector node servers/wikipedia/index.ts` opens the MCP Inspector to try a server by hand.
@@ -117,6 +136,7 @@ npm run smoke -- --dist                    # the built servers
 shared/            what all servers use: MCP server (serve.ts), LLM client, RAG, evidence, HTML, progress, result format
 shared/research/   copies of the app's server code: the providers, the page reader, the fetcher with its list of allowed sites
 servers/<name>/    one server per agent: index.ts (the MCP tools), agent.ts (the agent's logic), prompts.ts
+scripts/checks/    thorough smoke checks for a server (dev-browser), with scripts/fixtures/dev-app as the app to debug
 scripts/           build, smoke test, run
 ```
 

@@ -38,7 +38,7 @@ function entry(server) {
 }
 
 function environment(server) {
-  return { ...process.env, PERSONAL_USE_FEEDS: server.personalUse ? "true" : (process.env.PERSONAL_USE_FEEDS ?? "") };
+  return { ...process.env, PERSONAL_USE_FEEDS: server.personalUse ? "true" : (process.env.PERSONAL_USE_FEEDS ?? ""), ...server.env };
 }
 
 async function waitForHealth(port) {
@@ -88,7 +88,12 @@ for (const server of servers) {
     const { tools } = await connection.client.listTools();
     console.log(`✓ ${server.name}: ${tools.map((tool) => tool.name).join(", ")}`);
 
-    if (call) {
+    if (call && server.checks) {
+      const { run } = await import(server.checks);
+      const callTool = (name, args) =>
+        connection.client.callTool({ name, arguments: args }, undefined, { timeout: CALL_TIMEOUT_MS, resetTimeoutOnProgress: true });
+      failures += await run(connection.client, callTool);
+    } else if (call) {
       const started = Date.now();
       const progress = [];
       const result = await connection.client.callTool(

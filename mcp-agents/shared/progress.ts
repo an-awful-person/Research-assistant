@@ -17,6 +17,7 @@ export class ToolContext {
   private _progressToken: string | number | undefined;
   private _logger: string;
   private _step = 0;
+  private _listRoots: (() => Promise<string[]>) | undefined;
 
   constructor(options: {
     logger: string;
@@ -24,12 +25,21 @@ export class ToolContext {
     notify?: Notify;
     progressToken?: string | number;
     signal?: AbortSignal;
+    listRoots?: () => Promise<string[]>;
   }) {
+    this._listRoots = options.listRoots;
     this._logger = options.logger;
     this._notify = options.notify;
     this._progressToken = options.progressToken;
     this.signal = options.signal;
     this.evidence = new Evidence(options.question);
+  }
+
+  /**
+   * @returns The folders the client works in, like the VS Code workspace, if it says
+   */
+  roots(): Promise<string[]> {
+    return this._listRoots?.() ?? Promise.resolve([]);
   }
 
   /**

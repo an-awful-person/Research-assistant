@@ -1,6 +1,14 @@
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
 /**
  * The MCP servers in this package, for the build, run and smoke scripts.
  * `sample` is a tool call the smoke test makes, `personalUse` marks servers behind PERSONAL_USE_FEEDS.
+ * `checks` is a module with more thorough checks for the smoke test, run instead of the sample, with `env` added.
+ * `docker: false` means the server gets no Docker image.
  */
 export const SERVERS = [
   {
@@ -66,6 +74,20 @@ export const SERVERS = [
     port: 3110,
     description: "Place search and reverse geocoding with OpenStreetMap Nominatim",
     sample: { tool: "geocode_search", args: { search: "Eiffel Tower, Paris" } },
+  },
+  {
+    name: "dev-browser",
+    port: 3111,
+    docker: false,
+    description: "Debug local web apps: pages, console, network, screenshots, dev server",
+    checks: join(HERE, "checks", "dev-browser.mjs"),
+    env: {
+      DEV_BROWSER_TOOLS: "all",
+      DEV_BROWSER_DIR: join(tmpdir(), "mcp-agents-smoke-dev-browser"),
+      DEV_SERVERS: JSON.stringify({
+        fixture: { command: `"${process.execPath}" "${join(HERE, "fixtures", "dev-app", "server.mjs")}"`, url: "http://localhost:4599/", readyPattern: "fixture ready" },
+      }),
+    },
   },
 ];
 

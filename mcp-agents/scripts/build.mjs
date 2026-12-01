@@ -25,7 +25,7 @@ const option = (name) => {
 };
 
 /** Packages that can't be bundled into one file, and are installed next to the servers that use them. */
-const EXTERNAL = ["pdfjs-dist"];
+const EXTERNAL = ["pdfjs-dist", "playwright-core", "axe-core", "lighthouse"];
 
 async function chooseServers() {
   if (option("only")) {
@@ -75,11 +75,19 @@ async function buildServer(server) {
   const ownPackage = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const imports = Object.values(result.metafile.outputs).flatMap((output) => output.imports.filter((entry) => entry.external).map((entry) => entry.path));
   const dependencies = Object.fromEntries(
-    EXTERNAL.filter((name) => imports.some((path) => path === name || path.startsWith(`${name}/`))).map((name) => [name, ownPackage.dependencies[name]]),
+    EXTERNAL.filter((name) => imports.some((path) => path === name || path.startsWith(`${name}/`)))
+      // axe-core is read as a file, not imported, so esbuild doesn't see it.
+      .concat(server.name === "dev-browser" ? ["axe-core"] : [])
+      .filter((name, index, all) => all.indexOf(name) === index && name !== "lighthouse")
+      .map((name) => [name, ownPackage.dependencies[name]]),
   );
+  // Lighthouse is loaded by name when it is used, and is allowed to be missing.
+  const optionalDependencies = server.name === "dev-browser" && ownPackage.optionalDependencies?.lighthouse
+    ? { lighthouse: ownPackage.optionalDependencies.lighthouse }
+    : undefined;
   writeFileSync(
     join(outdir, "package.json"),
-    `${JSON.stringify({ name: `mcp-agents-${server.name}`, private: true, type: "module", bin: "index.mjs", dependencies }, null, 2)}\n`,
+    `${JSON.stringify({ name: `mcp-agents-${server.name}`, private: true, type: "module", bin: "index.mjs", dependencies, optionalDependencies }, null, 2)}\n`,
   );
   if (Object.keys(dependencies).length > 0) {
     // Also makes the built server run from dist/ on this computer, without the rest of the package.
@@ -93,6 +101,10 @@ async function buildServer(server) {
 }
 
 function buildImage(server) {
+  if (server.docker === false) {
+    console.log(`- ${server.name}: no Docker image, it runs on your own computer`);
+    return;
+  }
   const tag = `mcp-agents/${server.name}`;
   console.log(`… docker image ${tag}`);
   const docker = spawnSync("docker", ["build", "--build-arg", `SERVER=${server.name}`, "--build-arg", `PORT=${server.port}`, "-t", tag, "."], {
