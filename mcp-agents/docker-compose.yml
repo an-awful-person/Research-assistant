@@ -1,0 +1,166 @@
+# Runs the MCP servers over Streamable HTTP, one container (and image) per server. Ollama runs on this computer itself.
+# Start only the ones you want, by profile:
+#   docker compose --profile wikipedia --profile arxiv up -d
+#   docker compose --profile all up -d
+# Images are built by: npm run build -- --all --docker   (or: docker compose --profile all build)
+# Settings are read from .env next to this file (see .env.example).
+#
+# Like the research assistant, the containers share this computer's network, so they reach Ollama and SearXNG on
+# 127.0.0.1. They listen on 127.0.0.1 unless MCP_HOST says otherwise; set MCP_AUTH_TOKEN before opening them up.
+
+x-common: &common
+  network_mode: host
+  restart: unless-stopped
+
+x-environment: &environment
+  MCP_HOST: ${MCP_HOST:-127.0.0.1}
+  MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
+  MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+  LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+  OLLAMA_URL: ${OLLAMA_URL:-http://127.0.0.1:11434}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  OPENAI_MODEL: ${OPENAI_MODEL:-}
+  OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-}
+  LLM_CHAT_MODEL: ${LLM_CHAT_MODEL:-}
+  LLM_EMBEDDING_MODEL: ${LLM_EMBEDDING_MODEL:-}
+  LLM_TEMPERATURE: ${LLM_TEMPERATURE:-}
+
+services:
+  wikipedia:
+    <<: *common
+    image: mcp-agents/wikipedia
+    build:
+      context: .
+      args: { SERVER: wikipedia, PORT: "3101" }
+    profiles: [wikipedia, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3101"
+      WIKIPEDIA_CLIENT_ID: ${WIKIPEDIA_CLIENT_ID:-}
+      WIKIPEDIA_CLIENT_SECRET: ${WIKIPEDIA_CLIENT_SECRET:-}
+  arxiv:
+    <<: *common
+    image: mcp-agents/arxiv
+    build:
+      context: .
+      args: { SERVER: arxiv, PORT: "3102" }
+    profiles: [arxiv, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3102"
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+  web-search:
+    <<: *common
+    image: mcp-agents/web-search
+    build:
+      context: .
+      args: { SERVER: web-search, PORT: "3103" }
+    profiles: [web-search, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3103"
+      # This is only meant for personal use: on here, because these containers only listen on this computer by default.
+      PERSONAL_USE_FEEDS: ${PERSONAL_USE_FEEDS:-true}
+      SEARXNG_URL: http://127.0.0.1:${SEARXNG_PORT:-8890}
+  reddit:
+    <<: *common
+    image: mcp-agents/reddit
+    build:
+      context: .
+      args: { SERVER: reddit, PORT: "3104" }
+    profiles: [reddit, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3104"
+      # This is only meant for personal use: on here, because these containers only listen on this computer by default.
+      PERSONAL_USE_FEEDS: ${PERSONAL_USE_FEEDS:-true}
+      SEARXNG_URL: http://127.0.0.1:${SEARXNG_PORT:-8890}
+  linkedin:
+    <<: *common
+    image: mcp-agents/linkedin
+    build:
+      context: .
+      args: { SERVER: linkedin, PORT: "3105" }
+    profiles: [linkedin, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3105"
+      # This is only meant for personal use: on here, because these containers only listen on this computer by default.
+      PERSONAL_USE_FEEDS: ${PERSONAL_USE_FEEDS:-true}
+      SEARXNG_URL: http://127.0.0.1:${SEARXNG_PORT:-8890}
+  read-page:
+    <<: *common
+    image: mcp-agents/read-page
+    build:
+      context: .
+      args: { SERVER: read-page, PORT: "3106" }
+    profiles: [read-page, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3106"
+      # This is only meant for personal use: on here, because these containers only listen on this computer by default.
+      PERSONAL_USE_FEEDS: ${PERSONAL_USE_FEEDS:-true}
+  news:
+    <<: *common
+    image: mcp-agents/news
+    build:
+      context: .
+      args: { SERVER: news, PORT: "3107" }
+    profiles: [news, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3107"
+  defence-news:
+    <<: *common
+    image: mcp-agents/defence-news
+    build:
+      context: .
+      args: { SERVER: defence-news, PORT: "3108" }
+    profiles: [defence-news, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3108"
+      # The press feeds are only meant for personal use: on here, because these containers only listen on this computer by default.
+      PERSONAL_USE_FEEDS: ${PERSONAL_USE_FEEDS:-true}
+  doctrine:
+    <<: *common
+    image: mcp-agents/doctrine
+    build:
+      context: .
+      args: { SERVER: doctrine, PORT: "3109" }
+    profiles: [doctrine, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3109"
+  geocoding:
+    <<: *common
+    image: mcp-agents/geocoding
+    build:
+      context: .
+      args: { SERVER: geocoding, PORT: "3110" }
+    profiles: [geocoding, all]
+    environment:
+      <<: *environment
+      MCP_PORT: "3110"
+
+  # A local metasearch engine for web-search, reddit and linkedin. Without it, they use DuckDuckGo only.
+  searxng:
+    image: docker.io/searxng/searxng:2026.10.24-ef0ec03da@sha256:7c7cbe509429e82755104b2a95f52085a98633c95d53f44e4e905fa3a59f08c8
+    profiles: [web-search, reddit, linkedin, searxng, all]
+    ports:
+      - "127.0.0.1:${SEARXNG_PORT:-8890}:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+    # SearXNG needs a secret, so one is made at the start if none is set.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -z "$$SEARXNG_SECRET" ]; then
+          export SEARXNG_SECRET="$$(/usr/local/searxng/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
+        fi
+        exec /usr/local/searxng/entrypoint.sh
+    restart: unless-stopped

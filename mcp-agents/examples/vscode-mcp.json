@@ -1,0 +1,119 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "wikipedia-client-id",
+      "description": "Wikimedia OAuth client ID (optional, leave empty)",
+      "password": false
+    },
+    {
+      "type": "promptString",
+      "id": "wikipedia-client-secret",
+      "description": "Wikimedia OAuth client secret (optional, leave empty)",
+      "password": true
+    },
+    {
+      "type": "promptString",
+      "id": "openalex-api-key",
+      "description": "OpenAlex API key (optional, leave empty)",
+      "password": true
+    }
+  ],
+  "servers": {
+    "research-wikipedia": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/wikipedia/index.ts"
+      ],
+      "env": {
+        "WIKIPEDIA_CLIENT_ID": "${input:wikipedia-client-id}",
+        "WIKIPEDIA_CLIENT_SECRET": "${input:wikipedia-client-secret}"
+      }
+    },
+    "research-arxiv": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/arxiv/index.ts"
+      ],
+      "env": {
+        "OPENALEX_API_KEY": "${input:openalex-api-key}"
+      }
+    },
+    "research-web-search": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/web-search/index.ts"
+      ],
+      "env": {
+        "PERSONAL_USE_FEEDS": "true",
+        "SEARXNG_URL": "http://127.0.0.1:8890"
+      }
+    },
+    "research-reddit": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/reddit/index.ts"
+      ],
+      "env": {
+        "PERSONAL_USE_FEEDS": "true",
+        "SEARXNG_URL": "http://127.0.0.1:8890"
+      }
+    },
+    "research-linkedin": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/linkedin/index.ts"
+      ],
+      "env": {
+        "PERSONAL_USE_FEEDS": "true",
+        "SEARXNG_URL": "http://127.0.0.1:8890"
+      }
+    },
+    "research-read-page": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/read-page/index.ts"
+      ],
+      "env": {
+        "PERSONAL_USE_FEEDS": "true"
+      }
+    },
+    "research-news": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/news/index.ts"
+      ]
+    },
+    "research-defence-news": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/defence-news/index.ts"
+      ],
+      "env": {
+        "PERSONAL_USE_FEEDS": "true"
+      }
+    },
+    "research-doctrine": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/doctrine/index.ts"
+      ]
+    },
+    "research-geocoding": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/mcp-agents/servers/geocoding/index.ts"
+      ]
+    }
+  }
+}

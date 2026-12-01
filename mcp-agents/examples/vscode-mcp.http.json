@@ -1,0 +1,82 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "mcp-token",
+      "description": "MCP_AUTH_TOKEN of the servers",
+      "password": true
+    }
+  ],
+  "servers": {
+    "research-wikipedia": {
+      "type": "http",
+      "url": "http://127.0.0.1:3101/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-arxiv": {
+      "type": "http",
+      "url": "http://127.0.0.1:3102/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-web-search": {
+      "type": "http",
+      "url": "http://127.0.0.1:3103/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-reddit": {
+      "type": "http",
+      "url": "http://127.0.0.1:3104/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-linkedin": {
+      "type": "http",
+      "url": "http://127.0.0.1:3105/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-read-page": {
+      "type": "http",
+      "url": "http://127.0.0.1:3106/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-news": {
+      "type": "http",
+      "url": "http://127.0.0.1:3107/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-defence-news": {
+      "type": "http",
+      "url": "http://127.0.0.1:3108/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-doctrine": {
+      "type": "http",
+      "url": "http://127.0.0.1:3109/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    },
+    "research-geocoding": {
+      "type": "http",
+      "url": "http://127.0.0.1:3110/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:mcp-token}"
+      }
+    }
+  }
+}
